@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 370" width="1120" height="370" role="img" aria-labelledby="title">
+<title id="title">USB 相机采集与 ROS 图像发布</title>
+<defs><marker id="tip" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0L7 3.5L0 7Z" fill="#202329"/></marker></defs>
+<rect width="1120" height="370" fill="white"/>
+<rect x="300" y="15" width="520" height="340" rx="16" fill="#f4f5f6" stroke="#c5c8cc"/>
+<g font-family="Arial, Noto Sans CJK SC, Microsoft YaHei, sans-serif" text-anchor="middle" fill="#202329">
+<text x="140" y="48" font-size="18" font-weight="600" fill="#202329">输入</text>
+<text x="560" y="48" font-size="22" font-weight="600" fill="#202329">jetson_gst_camera</text>
+<text x="980" y="48" font-size="18" font-weight="600" fill="#202329">ROS 话题</text>
+<rect x="20" y="74" width="240" height="80" rx="9" fill="white" stroke="#202329" stroke-width="1.6"/>
+<text x="140" y="108" font-size="20" font-weight="600" fill="#202329">USB 摄像头</text>
+<text x="140" y="134" font-size="16" font-weight="400" fill="#454950">/dev/video0</text>
+<rect x="20" y="242" width="240" height="80" rx="9" fill="white" stroke="#202329" stroke-width="1.6"/>
+<text x="140" y="276" font-size="20" font-weight="600" fill="#202329">可选相机内参</text>
+<text x="140" y="302" font-size="16" font-weight="400" fill="#454950">camera_info_url</text>
+<rect x="325" y="74" width="470" height="80" rx="9" fill="white" stroke="#202329" stroke-width="1.6"/>
+<text x="560" y="108" font-size="20" font-weight="600" fill="#202329">V4L2 模式探测与路径选择</text>
+<text x="560" y="134" font-size="16" font-weight="400" fill="#454950">直接输出 · Jetson 硬件加速 · 软件后备</text>
+<rect x="325" y="242" width="470" height="80" rx="9" fill="#202329" stroke="#202329" stroke-width="1.6"/>
+<text x="560" y="276" font-size="20" font-weight="600" fill="white">帧检查与时间戳映射</text>
+<text x="560" y="302" font-size="16" font-weight="400" fill="#eceef1">布局 · 帧龄 · 时间递增</text>
+<rect x="860" y="74" width="240" height="80" rx="9" fill="white" stroke="#202329" stroke-width="1.6"/>
+<text x="980" y="108" font-size="20" font-weight="600" fill="#202329">sensor_msgs/Image</text>
+<text x="980" y="134" font-size="16" font-weight="400" fill="#454950">/camera/image_raw</text>
+<rect x="860" y="242" width="240" height="80" rx="9" fill="white" stroke="#202329" stroke-width="1.6"/>
+<text x="980" y="276" font-size="20" font-weight="600" fill="#202329">CameraInfo</text>
+<text x="980" y="302" font-size="16" font-weight="400" fill="#454950">/camera/camera_info</text>
+<path d="M260 114H325" fill="none" stroke="#202329" stroke-width="2" marker-end="url(#tip)"/>
+<path d="M425 154V242" fill="none" stroke="#202329" stroke-width="2" marker-end="url(#tip)"/>
+<path d="M795 265H830V114H860" fill="none" stroke="#202329" stroke-width="2" marker-end="url(#tip)"/>
+<path d="M795 282H860" fill="none" stroke="#202329" stroke-width="2" marker-end="url(#tip)"/>
+<path d="M695 242V154" fill="none" stroke="#202329" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#tip)"/>
+<text x="495" y="203" font-size="16" font-weight="600" fill="#202329">视频帧</text>
+<text x="616" y="203" font-size="16" font-weight="600" fill="#202329">异常重试</text>
+<path d="M260 282H280V338H980V322" fill="none" stroke="#202329" stroke-width="2" marker-end="url(#tip)"/>
+</g></svg>
