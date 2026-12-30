@@ -1,25 +1,22 @@
 <?xml version="1.0"?>
 <package format="2">
-
   <name>jetson_gst_camera</name>
   <version>0.0.1</version>
-
-  <description>
-    Jetson hardware accelerated USB camera driver using GStreamer.
-  </description>
-
-  <maintainer email="kevintjq@users.noreply.github.com">kevintjq</maintainer>
+  <description>ROS 1 USB camera driver with V4L2 mode selection, Jetson acceleration and GStreamer software fallback.</description>
+  <maintainer email="151738567+kevintjq@users.noreply.github.com">kevintjq</maintainer>
   <license>MIT</license>
-  <url type="website">https://github.com/kevintjq/jetson_usb_camera</url>
+  <url type="repository">https://github.com/kevintjq/jetson_usb_camera</url>
+  <url type="bugtracker">https://github.com/kevintjq/jetson_usb_camera/issues</url>
 
   <buildtool_depend>catkin</buildtool_depend>
-
-  <build_depend>roscpp</build_depend>
-  <build_depend>camera_info_manager</build_depend>
-  <build_depend>sensor_msgs</build_depend>
-
-  <exec_depend>roscpp</exec_depend>
-  <exec_depend>camera_info_manager</exec_depend>
-  <exec_depend>sensor_msgs</exec_depend>
-
+  <build_depend>pkg-config</build_depend>
+  <build_depend>libgstreamer1.0-dev</build_depend>
+  <build_depend>libgstreamer-plugins-base1.0-dev</build_depend>
+  <depend>camera_info_manager</depend>
+  <depend>roscpp</depend>
+  <depend>sensor_msgs</depend>
+  <exec_depend>gstreamer1.0-plugins-base</exec_depend>
+  <exec_depend>gstreamer1.0-plugins-good</exec_depend>
+  <exec_depend>gstreamer1.0-plugins-bad</exec_depend>
+  <exec_depend>gstreamer1.0-libav</exec_depend>
 </package>

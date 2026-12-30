@@ -1,6 +1,6 @@
-#include "camera_modes.h"
-#include "frame_copy.h"
-#include "frame_timing.h"
+#include "jetson_gst_camera/camera_modes.h"
+#include "jetson_gst_camera/frame_copy.h"
+#include "jetson_gst_camera/frame_timing.h"
 
 #include <camera_info_manager/camera_info_manager.h>
 #include <ros/ros.h>
@@ -15,9 +15,11 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <map>
 #include <memory>
 #include <stdexcept>
 #include <set>
+#include <utility>
 #include <vector>
 #include <string>
 
@@ -76,6 +78,7 @@ public:
         throw std::runtime_error("Cannot load calibrated CameraInfo: " + camera_info_url_);
     }
     gst_init(nullptr, nullptr);
+    buildCandidates();
     ROS_INFO("USB camera (automatic input format): %s, %dx%d @ %d/%d FPS, output=%s", device_.c_str(),
              width_, height_, framerate_, framerate_denominator_, output_encoding_.c_str());
     ROS_INFO("Image: %s; CameraInfo: %s; frame=%s", image_topic_.c_str(), info_topic_.c_str(), frame_id_.c_str());
@@ -107,7 +110,7 @@ public:
         last_valid_frame = SteadyClock::now();
       }
       if (!checkPipelineMessages()) {
-        retry_started = retry_immediately_ ? SteadyClock::time_point() : SteadyClock::now();
+        retry_started = SteadyClock::time_point();
         continue;
       }
       SamplePtr sample(gst_app_sink_try_pull_sample(GST_APP_SINK(appsink_), pull_timeout));
@@ -117,7 +120,6 @@ public:
           ROS_INFO("Camera streaming: %s, %dx%d @ requested %d/%d FPS, output=%s",
                    active_plan_.c_str(), width_, height_, framerate_, framerate_denominator_, output_encoding_.c_str());
           stream_validated_ = true;
-          failed_plans_.clear();
         }
       }
       sample.reset(); // Release decoder buffers before a possible pipeline stop.
@@ -125,7 +127,7 @@ public:
       if (std::chrono::duration<double>(SteadyClock::now() - last_valid_frame).count() >= frame_timeout_) {
         ROS_ERROR("No usable camera frame for %.2f s; restarting pipeline", frame_timeout_);
         failCurrentPipeline();
-        retry_started = retry_immediately_ ? SteadyClock::time_point() : SteadyClock::now();
+        retry_started = SteadyClock::time_point();
       }
       ros::spinOnce();
     }
@@ -188,37 +190,50 @@ private:
     return caps;
   }
 
-  std::vector<camera_modes::Plan> discoverPlans(GstCaps* device_caps)
+  // Dimensions, encoding and conversion order are fixed for this node.
+  // Recheck device caps and plugin availability on each reconnect.
+  void buildCandidates()
   {
-    std::vector<camera_modes::Plan> result;
-    std::set<std::string> missing_plugins;
     const std::string dimensions = ",width=" + std::to_string(width_) +
         ",height=" + std::to_string(height_) + ",framerate=" + std::to_string(framerate_) + "/" + std::to_string(framerate_denominator_);
     for (const auto& mode : camera_modes::supportedInputs()) {
-      CapsPtr requested(gst_caps_from_string((mode.caps + dimensions).c_str()));
-      if (!requested || !gst_caps_can_intersect(device_caps, requested.get())) continue;
       for (auto plan : camera_modes::plans(mode, output_encoding_)) {
-        bool available = true;
-        for (const auto& plugin : plan.plugins) {
-          GstElementFactory* factory = gst_element_factory_find(plugin.c_str());
-          if (factory) gst_object_unref(factory);
-          else { available = false; missing_plugins.insert(plugin); }
-        }
-        if (available) {
-          plan.input_caps += dimensions;
-          result.push_back(plan);
-        }
+        plan.input_caps += dimensions;
+        candidates_.push_back(std::move(plan));
       }
     }
-    std::stable_sort(result.begin(), result.end(), [](const camera_modes::Plan& a, const camera_modes::Plan& b) {
-      return a.priority < b.priority;
-    });
+    std::stable_sort(candidates_.begin(), candidates_.end(),
+        [](const camera_modes::Plan& a, const camera_modes::Plan& b) {
+          return a.priority < b.priority;
+        });
+  }
+
+  std::vector<const camera_modes::Plan*> discoverPlans(GstCaps* device_caps)
+  {
+    std::vector<const camera_modes::Plan*> result;
+    std::map<std::string, bool> plugins;
+    for (const auto& plan : candidates_) {
+      CapsPtr requested(gst_caps_from_string(plan.input_caps.c_str()));
+      if (!requested || !gst_caps_can_intersect(device_caps, requested.get())) continue;
+      bool available = true;
+      for (const auto& plugin : plan.plugins) {
+        auto entry = plugins.emplace(plugin, false);
+        if (entry.second) {
+          GstElementFactory* factory = gst_element_factory_find(plugin.c_str());
+          entry.first->second = factory != nullptr;
+          if (factory) gst_object_unref(factory);
+        }
+        if (!entry.first->second) available = false;
+      }
+      if (available) result.push_back(&plan);
+    }
     if (result.empty()) {
       gchar* advertised = gst_caps_to_string(device_caps);
       ROS_ERROR_THROTTLE(10.0, "No usable path at requested %dx%d@%d/%d. Device caps: %s",
                         width_, height_, framerate_, framerate_denominator_, advertised ? advertised : "unknown");
       g_free(advertised);
-      for (const auto& plugin : missing_plugins) ROS_ERROR("Required plugin unavailable: %s", plugin.c_str());
+      for (const auto& plugin : plugins)
+        if (!plugin.second) ROS_ERROR("Required plugin unavailable: %s", plugin.first.c_str());
     }
     return result;
   }
@@ -231,7 +246,8 @@ private:
     gchar* escaped = g_strescape(device_.c_str(), nullptr);
     const std::string source = std::string("v4l2src device=\"") + escaped + "\" ! ";
     g_free(escaped);
-    for (const auto& plan : plans) {
+    for (const auto* candidate : plans) {
+      const auto& plan = *candidate;
       if (failed_plans_.count(plan.key)) continue;
       const std::string output_caps = plan.processing.empty() ? "" :
           "video/x-raw,format=" + plan.output_format + " ! ";
@@ -258,9 +274,6 @@ private:
       active_plan_ = plan.key;
       active_output_format_ = gst_video_format_from_string(plan.output_format.c_str());
       stream_validated_ = false;
-      retry_immediately_ = false;
-      last_stamp_ = ros::Time();
-      last_running_time_ = GST_CLOCK_TIME_NONE;
       if (plan.key.find("/software") != std::string::npos)
         ROS_WARN("Using software processing (%s); CPU use may increase", plan.key.c_str());
       return true; // Only the first usable sample validates this candidate.
@@ -273,9 +286,8 @@ private:
 
   void failCurrentPipeline()
   {
-    retry_immediately_ = !stream_validated_;
-    if (!stream_validated_) failed_plans_.insert(active_plan_);
-    else failed_plans_.clear(); // A disconnected/replaced camera needs fresh enumeration.
+    // A single good frame must not send us back to the same failing path.
+    failed_plans_.insert(active_plan_);
     stop();
   }
 
@@ -312,13 +324,13 @@ private:
     gst_object_unref(clock);
     const ros::Time ros_now = ros::Time::now();
     double age = 0.0;
-    if (!GST_CLOCK_TIME_IS_VALID(running) || !GST_CLOCK_TIME_IS_VALID(base) ||
+    if (!GST_CLOCK_TIME_IS_VALID(base) ||
         !GST_CLOCK_TIME_IS_VALID(clock_now) || ros_now.isZero() ||
         !camera_frames::frameAge(clock_now, base, running, max_frame_age_, age) || ros_now.toSec() <= age)
       return false;
     stamp = ros_now - ros::Duration(age);
     // Backwards ROS clock changes or duplicate driver timestamps are rejected.
-    // A persistent discontinuity will cause the normal usable-frame timeout/restart.
+    // A ROS clock reset requires catching up or restarting this node.
     return last_stamp_.isZero() || stamp > last_stamp_;
   }
 
@@ -412,15 +424,15 @@ private:
     pipeline_ = nullptr;
     appsink_ = nullptr;
     bus_ = nullptr;
-    last_stamp_ = ros::Time();
+    // Only GStreamer running time resets. ROS time must advance across reconnects.
     last_running_time_ = GST_CLOCK_TIME_NONE;
   }
 
+  std::vector<camera_modes::Plan> candidates_;
   std::set<std::string> failed_plans_;
   std::string active_plan_;
   GstVideoFormat active_output_format_ = GST_VIDEO_FORMAT_UNKNOWN;
   bool stream_validated_ = false;
-  bool retry_immediately_ = false;
   GstElement* pipeline_ = nullptr;
   GstElement* appsink_ = nullptr;
   GstBus* bus_ = nullptr;
@@ -437,8 +449,8 @@ private:
   std::string camera_name_ = "camera";
   std::string camera_info_url_;
   std::string output_encoding_ = "bgr8";
-  int width_ = 1280;
-  int height_ = 720;
+  int width_ = 1920;
+  int height_ = 1080;
   int framerate_ = 60;
   int framerate_denominator_ = 1;
   double reconnect_interval_ = 2.0;

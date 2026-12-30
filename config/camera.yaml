@@ -1,0 +1,12 @@
+# Capture mode and device are launch arguments in launch/camera.launch.
+frame_id: camera
+image_topic: /camera/image_raw
+camera_info_topic: /camera/camera_info
+camera_name: camera
+# Leave empty until calibrated. Use a file:// or package:// URL.
+camera_info_url: ""
+
+# Seconds. A failed path is skipped until the remaining paths are exhausted.
+reconnect_interval: 2.0
+frame_timeout: 3.0
+max_frame_age: 0.5

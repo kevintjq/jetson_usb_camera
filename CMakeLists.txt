@@ -2,8 +2,6 @@ cmake_minimum_required(VERSION 3.0.2)
 
 project(jetson_gst_camera)
 
-add_compile_options(-std=c++11)
-
 find_package(catkin REQUIRED COMPONENTS
   roscpp
   camera_info_manager
@@ -26,6 +24,7 @@ catkin_package(
 )
 
 include_directories(
+  include
   ${catkin_INCLUDE_DIRS}
   ${GSTREAMER_INCLUDE_DIRS}
 )
@@ -41,6 +40,8 @@ add_definitions(
 add_executable(jetson_gst_camera_node
   src/jetson_gst_camera.cpp
 )
+
+target_compile_options(jetson_gst_camera_node PRIVATE -std=c++11)
 
 target_link_libraries(jetson_gst_camera_node
   ${catkin_LIBRARIES}
